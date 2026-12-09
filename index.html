@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>競馬予想</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="競馬予想">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="robots" content="noindex, nofollow">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<style>
+  :root {
+    --bg: #f6f4ef; --card: #ffffff; --ink: #1d2320; --sub: #6b726e; --line: #e3e0d8;
+    --accent: #1f6b4a; --accent-ink: #ffffff; --soft: #e8f1ec;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    font-size: 17px; line-height: 1.5;
+    padding: max(16px, env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom));
+  }
+  h1 { font-size: 22px; margin: 4px 0 16px; letter-spacing: .02em; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; }
+  label.head { display: block; font-size: 13px; color: var(--sub); margin-bottom: 6px; font-weight: 600; }
+  .daterow { display: flex; gap: 8px; align-items: center; }
+  .daterow button { flex: 0 0 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-size: 18px; color: var(--ink); }
+  input[type=date], select {
+    flex: 1; width: 100%; height: 44px; font-size: 17px; padding: 0 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: #fff; color: var(--ink); -webkit-appearance: none; appearance: none;
+  }
+  .wd { font-size: 14px; color: var(--sub); margin-top: 6px; }
+  .msg { color: var(--sub); font-size: 15px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .chips button { border: 1px solid var(--line); background: var(--soft); color: var(--accent); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+  .races { list-style: none; margin: 0; padding: 0; }
+  .races li { border-top: 1px solid var(--line); }
+  .races li:first-child { border-top: none; }
+  .races label { display: flex; align-items: center; gap: 12px; padding: 12px 2px; cursor: pointer; }
+  .races input { width: 24px; height: 24px; accent-color: var(--accent); flex: 0 0 24px; }
+  .rno { font-weight: 700; width: 40px; flex: 0 0 40px; font-variant-numeric: tabular-nums; }
+  .rname { flex: 1; min-width: 0; }
+  .rmeta { font-size: 13px; color: var(--sub); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tools { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .tools button { border: none; background: none; color: var(--accent); font-size: 15px; padding: 4px 0; }
+  .bar {
+    position: fixed; left: 0; right: 0; bottom: 0; background: rgba(246,244,239,.96);
+    border-top: 1px solid var(--line); padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  .go { width: 100%; height: 54px; border: none; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-size: 18px; font-weight: 700; }
+  .go:disabled { background: #b9c4be; }
+  .preview { font-size: 13px; color: var(--sub); margin-bottom: 8px; min-height: 1.5em; }
+  .foot { font-size: 12px; color: var(--sub); margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>競馬予想</h1>
+
+<div class="card">
+  <label class="head" for="date">日付</label>
+  <div class="daterow">
+    <button type="button" id="prev" aria-label="前の日">‹</button>
+    <input type="date" id="date">
+    <button type="button" id="next" aria-label="次の日">›</button>
+  </div>
+  <div class="wd" id="wd"></div>
+</div>
+
+<div class="card">
+  <label class="head" for="place">競馬場</label>
+  <select id="place"></select>
+  <div class="msg" id="nodata" hidden></div>
+  <div class="chips" id="chips"></div>
+</div>
+
+<div class="card" id="raceCard" hidden>
+  <div class="tools">
+    <label class="head" style="margin:0">レース</label>
+    <button type="button" id="toggleAll">全部選ぶ</button>
+  </div>
+  <ul class="races" id="races"></ul>
+</div>
+
+<div class="foot" id="updated"></div>
+
+<div class="bar">
+  <div class="preview" id="preview"></div>
+  <button class="go" id="go" disabled>予想する</button>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+let DATA = { days: {} };
+
+function todayJST() {
+  const d = new Date(Date.now() + 9 * 3600 * 1000);
+  return d.toISOString().slice(0, 10);
+}
+function shift(dateStr, n) {
+  const d = new Date(dateStr + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function jp(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return `${y}年${m}月${d}日`;
+}
+
+function renderDate() {
+  const v = $('date').value;
+  const w = new Date(v + 'T00:00:00Z').getUTCDay();
+  $('wd').textContent = v ? `${jp(v)}（${WD[w]}）` : '';
+  const day = DATA.days[v] || {};
+  const places = Object.keys(day);
+  const sel = $('place'); const keep = sel.value; sel.innerHTML = '';
+  $('chips').innerHTML = '';
+  if (!places.length) {
+    sel.hidden = true; $('nodata').hidden = false;
+    $('nodata').textContent = 'この日の新聞がまだ届いていません（前日の夜にMacで新聞PDFを置くと出てきます）。';
+    const dates = Object.keys(DATA.days).sort().reverse().slice(0, 6);
+    dates.forEach((d) => {
+      const b = document.createElement('button'); b.type = 'button';
+      const w2 = new Date(d + 'T00:00:00Z').getUTCDay();
+      b.textContent = `${Number(d.slice(5, 7))}/${Number(d.slice(8))}（${WD[w2]}）`;
+      b.onclick = () => { $('date').value = d; renderDate(); };
+      $('chips').appendChild(b);
+    });
+  } else {
+    sel.hidden = false; $('nodata').hidden = true;
+    places.forEach((p) => { const o = document.createElement('option'); o.value = o.textContent = p; sel.appendChild(o); });
+    if (places.includes(keep)) sel.value = keep;
+  }
+  renderRaces();
+}
+
+function renderRaces() {
+  const v = $('date').value; const p = $('place').value;
+  const list = (DATA.days[v] || {})[p] || [];
+  $('raceCard').hidden = !list.length;
+  $('races').innerHTML = '';
+  list.forEach((r) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<label><input type="checkbox" value="${r.r}"><span class="rno">${r.r}R</span>` +
+      `<span class="rname"></span><span class="rmeta">${r.time || ''}${r.n ? '・' + r.n + '頭' : ''}</span></label>`;
+    li.querySelector('.rname').textContent = r.name;
+    li.querySelector('input').addEventListener('change', update);
+    $('races').appendChild(li);
+  });
+  update();
+}
+
+function picked() {
+  return [...document.querySelectorAll('#races input:checked')].map((x) => Number(x.value));
+}
+function prompt() {
+  const rs = picked(); if (!rs.length) return '';
+  return `${$('place').value} ${jp($('date').value)}の${rs.map((r) => r + 'R').join('・')}を、JRAの最新オッズに置き換えてから予想して`;
+}
+function update() {
+  const rs = picked(); const all = document.querySelectorAll('#races input');
+  $('go').disabled = !rs.length;
+  $('preview').textContent = rs.length ? '送る文：' + prompt() : 'レースを選んでください';
+  $('toggleAll').textContent = rs.length === all.length && all.length ? '全部外す' : '全部選ぶ';
+}
+
+$('toggleAll').onclick = () => {
+  const all = [...document.querySelectorAll('#races input')];
+  const on = !all.every((x) => x.checked); all.forEach((x) => { x.checked = on; }); update();
+};
+$('date').addEventListener('change', renderDate);
+$('prev').onclick = () => { $('date').value = shift($('date').value || todayJST(), -1); renderDate(); };
+$('next').onclick = () => { $('date').value = shift($('date').value || todayJST(), 1); renderDate(); };
+$('place').addEventListener('change', renderRaces);
+$('go').onclick = () => {
+  const q = prompt(); if (!q) return;
+  location.href = 'https://claude.ai/code?q=' + encodeURIComponent(q);
+};
+
+$('date').value = todayJST();
+fetch('races.json?t=' + Date.now(), { cache: 'no-store' })
+  .then((r) => r.json())
+  .then((j) => { DATA = j; $('updated').textContent = `レース一覧の更新：${j.updated}`; renderDate(); })
+  .catch(() => { $('nodata').hidden = false; $('nodata').textContent = 'レース一覧を読めませんでした。電波の良いところで開き直してください。'; });
+</script>
+</body>
+</html>
