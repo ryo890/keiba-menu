@@ -113,8 +113,38 @@ function fillDates() {
     const o = document.createElement('option'); o.value = d; o.textContent = label(d); sel.appendChild(o);
   });
   // 今日が開催日なら今日、でなければ次の開催日、それも無ければ一番新しい開催日
-  const t = todayJST(); const ds = days();
+  const t = nowJST().slice(0, 10); const ds = days();
   sel.value = ds.find((d) => d >= t) || ds[ds.length - 1] || '';
+}
+// 今（日本時間）。確かめる用に ?now=2026-12-12T10:30 で時刻を決められる
+function nowJST() {
+  const q = new URLSearchParams(location.search).get('now');
+  if (q && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(q)) return q;
+  return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 16);
+}
+// 今から10分以上あとに発走するレースのうち、一番早いもの（今日に無ければ次の開催日の一番早いもの）
+function nearest() {
+  const now = nowJST(); const t = now.slice(0, 10);
+  const lim = new Date(now + ':00Z'); lim.setUTCMinutes(lim.getUTCMinutes() + 10);
+  const limStr = lim.toISOString().slice(0, 16);
+  let best = null;
+  days().filter((d) => d >= t).forEach((d) => {
+    Object.entries(DATA.days[d]).forEach(([p, list]) => {
+      list.forEach((r) => {
+        if (!/^\d{1,2}:\d{2}$/.test(r.time || '')) return;
+        if ((r.name || '').includes('障害')) return;  // 障害レースは予想に使わないので選ばない
+        const at = `${d}T${r.time.padStart(5, '0')}`;
+        if (at < limStr) return;
+        if (!best || at < best.at) best = { at, d, p, r: r.r };
+      });
+    });
+  });
+  return best;
+}
+let AUTO = null;  // 開いたときに自動で選ぶレース（最初の1回だけ）
+function pickNearest() {
+  AUTO = nearest();
+  if (AUTO) $('date').value = AUTO.d;
 }
 function step(n) {
   const ds = days(); const i = ds.indexOf($('date').value) + n;
@@ -141,7 +171,8 @@ function renderDate() {
   } else {
     sel.hidden = false; $('nodata').hidden = true;
     places.forEach((p) => { const o = document.createElement('option'); o.value = o.textContent = p; sel.appendChild(o); });
-    if (places.includes(keep)) sel.value = keep;
+    if (AUTO && AUTO.d === v && places.includes(AUTO.p)) sel.value = AUTO.p;
+    else if (places.includes(keep)) sel.value = keep;
   }
   renderRaces();
 }
@@ -159,6 +190,11 @@ function renderRaces() {
     li.querySelector('input').addEventListener('change', update);
     $('races').appendChild(li);
   });
+  if (AUTO && AUTO.d === v && AUTO.p === p) {
+    const box = document.querySelector(`#races input[value="${AUTO.r}"]`);
+    if (box) { box.checked = true; setTimeout(() => box.closest('li').scrollIntoView({ block: 'center' }), 0); }
+  }
+  AUTO = null;
   update();
 }
 
@@ -191,7 +227,7 @@ $('go').onclick = () => {
 
 fetch('races.json?t=' + Date.now(), { cache: 'no-store' })
   .then((r) => r.json())
-  .then((j) => { DATA = j; $('updated').textContent = `レース一覧の更新：${j.updated}`; fillDates(); renderDate(); })
+  .then((j) => { DATA = j; $('updated').textContent = `レース一覧の更新：${j.updated}`; fillDates(); pickNearest(); renderDate(); })
   .catch(() => { $('nodata').hidden = false; $('nodata').textContent = 'レース一覧を読めませんでした。電波の良いところで開き直してください。'; });
 </script>
 </body>
