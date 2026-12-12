@@ -130,6 +130,12 @@
   <div class="sheetbody"><div class="res" id="res"></div></div>
 </div>
 
+<div class="card" id="pushCard">
+  <label class="head">予想が終わったら通知</label>
+  <div class="msg" id="pushMsg"></div>
+  <button type="button" class="smallbtn" id="pushOn" hidden>通知をオンにする</button>
+</div>
+
 <div class="card" id="tokCard">
   <details id="tokBox">
     <summary class="head" style="display:list-item">合言葉（GitHubのトークン）の設定</summary>
@@ -310,6 +316,37 @@ $('tokSave').onclick = () => {
 $('tokDel').onclick = () => { localStorage.removeItem('ghToken'); localStorage.removeItem('ghTokenSaved'); showTok(); };
 showTok();
 
+// ===== 予想が終わったら通知（2026-12-12 RyOさんの依頼） =====
+// iPhoneでは「ホーム画面に追加」したアイコンから開いたときだけ通知が使える
+const VAPID = 'BJhTaYF_SZZlftcZvLWL9S9y_lM4CQuauI0i-22t3oMpPUhLVsPkOfp4qRCGNa6FkCnev1HGND1TXA-V1S8LQnM';
+const pushOk = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const homeApp = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const swReady = pushOk ? navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).catch(() => null) : Promise.resolve(null);
+const b64u = (s) => { const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+async function pushSub() {
+  if (!pushOk || Notification.permission !== 'granted') return '';
+  const reg = await swReady; if (!reg) return '';
+  const s = await reg.pushManager.getSubscription();
+  return s ? JSON.stringify(s) : '';
+}
+async function showPush() {
+  const on = await pushSub().catch(() => '');
+  $('pushOn').hidden = true;
+  if (!pushOk || !homeApp) $('pushMsg').textContent = '通知を使うには、Safariの下の「共有」→「ホーム画面に追加」をして、ホーム画面のアイコンから開いてください。';
+  else if (on) $('pushMsg').textContent = '通知：オン（予想ができたら、このiPhoneに通知が届きます）';
+  else if (Notification.permission === 'denied') $('pushMsg').textContent = '通知が「許可しない」になっています。iPhoneの「設定」→「通知」→「競馬予想」でオンにしてください。';
+  else { $('pushMsg').textContent = '通知：オフ'; $('pushOn').hidden = false; }
+}
+$('pushOn').onclick = async () => {
+  try {
+    if (await Notification.requestPermission() !== 'granted') return showPush();
+    const reg = await swReady; if (!reg) throw new Error('準備ができませんでした');
+    await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID) });
+  } catch (e) { $('pushMsg').textContent = '通知をオンにできませんでした：' + e.message; return; }
+  showPush();
+};
+showPush();
+
 function gh(path, opt = {}) {
   return fetch('https://api.github.com/repos/' + REPO + path, {
     ...opt, cache: 'no-store',
@@ -366,10 +403,11 @@ $('go').onclick = async () => {
   try {
     const r = await gh('/actions/workflows/yosou.yml/dispatches', {
       method: 'POST',
-      body: JSON.stringify({ ref: 'main', inputs: { date: $('date').value.replace(/-/g, ''), place: $('place').value, races: rs.join(','), id } }),
+      body: JSON.stringify({ ref: 'main', inputs: { date: $('date').value.replace(/-/g, ''), place: $('place').value, races: rs.join(','), id, push: await pushSub().catch(() => '') } }),
     });
     if (r.status === 401 || r.status === 403) throw new Error('合言葉（トークン）が使えませんでした。設定を確かめてください。');
     if (!r.ok) throw new Error('予想を始められませんでした（' + r.status + '）');
+    localStorage.setItem('lastJob', JSON.stringify({ id, label }));
     for (;;) {
       await new Promise((ok) => setTimeout(ok, 5000));
       const f = await gh('/contents/r/' + id + '.md?ref=results', { accept: 'application/vnd.github.raw' });
@@ -383,6 +421,18 @@ $('go').onclick = async () => {
   clearInterval(timer);
   busy = false; update();
 };
+
+// 通知から開いたとき（?r=ID）は、その結果を出す
+const openId = new URLSearchParams(location.search).get('r');
+if (openId && /^[0-9a-z]+$/.test(openId) && tok()) {
+  const job = JSON.parse(localStorage.getItem('lastJob') || '{}');
+  $('sheetTitle').textContent = (job.id === openId ? job.label + ' の' : '') + '予想'; $('sheet').hidden = false; $('again').hidden = false;
+  $('res').innerHTML = '<p class="wait">結果を読んでいます…</p>';
+  gh('/contents/r/' + openId + '.md?ref=results', { accept: 'application/vnd.github.raw' })
+    .then((f) => (f.ok ? f.text().then((x) => { if (!busy) $('res').innerHTML = md(x); }) : Promise.reject()))
+    .catch(() => { if (!busy) $('res').innerHTML = '<p class="err">結果を読めませんでした。少し待って開き直してください。</p>'; });
+  history.replaceState(null, '', location.pathname);
+}
 
 fetch('races.json?t=' + Date.now(), { cache: 'no-store' })
   .then((r) => r.json())
