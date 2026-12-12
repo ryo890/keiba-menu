@@ -143,6 +143,7 @@
     <input id="tok" type="password" autocomplete="off" placeholder="github_pat_…">
     <button type="button" class="smallbtn" id="tokSave">保存する</button>
     <button type="button" class="smallbtn" id="tokDel">消す</button>
+    <button type="button" class="smallbtn" id="tokCopy" hidden>合言葉をコピーする</button>
     <div class="msg" id="tokMsg"></div>
   </details>
 </div>
@@ -298,6 +299,7 @@ const tok = () => localStorage.getItem('ghToken') || '';
 function showTok() {
   if (tok() && !localStorage.getItem('ghTokenSaved')) localStorage.setItem('ghTokenSaved', '2026-12-12');
   const saved = localStorage.getItem('ghTokenSaved');
+  $('tokCopy').hidden = !tok();
   $('tokMsg').textContent = tok() ? `保存済みです（${saved} 保存）。` : 'まだ保存されていません。';
   if (!tok()) $('tokBox').open = true;
   const days = tok() && saved ? Math.floor((Date.now() - new Date(saved + 'T00:00:00+09:00')) / 86400000) : 0;
@@ -312,6 +314,11 @@ function showTok() {
 $('tokSave').onclick = () => {
   const v = $('tok').value.trim(); if (!v) return;
   localStorage.setItem('ghToken', v); localStorage.setItem('ghTokenSaved', new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)); $('tok').value = ''; showTok();
+};
+// ホーム画面のアイコンから開くと保存場所が別になるので、Safari側の合言葉をコピーして持っていけるようにする（2026-12-12）
+$('tokCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(tok()); $('tokMsg').textContent = 'コピーしました。ホーム画面のアイコンから開いて、この欄に貼り付けて「保存する」を押してください。'; }
+  catch (e) { $('tokMsg').textContent = 'コピーできませんでした：' + e.message; }
 };
 $('tokDel').onclick = () => { localStorage.removeItem('ghToken'); localStorage.removeItem('ghTokenSaved'); showTok(); };
 showTok();
