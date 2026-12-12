@@ -21,7 +21,7 @@
     margin: 0; background: var(--bg); color: var(--ink);
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
     font-size: 17px; line-height: 1.5;
-    padding: max(16px, env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom));
+    padding: 0 16px calc(130px + env(safe-area-inset-bottom));
   }
   h1 { font-size: 22px; margin: 4px 0 16px; letter-spacing: .02em; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; }
@@ -53,9 +53,26 @@
   }
   .go { width: 100%; height: 54px; border: none; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-size: 18px; font-weight: 700; }
   .go:disabled { background: #b9c4be; }
-  .preview { font-size: 13px; color: var(--sub); margin-bottom: 8px; min-height: 1.5em; }
+  .preview { font-size: 13px; color: var(--sub); margin-bottom: 8px; }
+  .preview:empty { display: none; }
   .foot { font-size: 12px; color: var(--sub); margin-top: 8px; }
   .res { font-size: 15px; overflow-x: auto; }
+  /* 日付と競馬場は上に固定（2026-12-12） */
+  .top { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: 0 -16px; padding: max(8px, env(safe-area-inset-top)) 16px 2px; }
+  .top .card { margin-bottom: 10px; }
+  /* 予想結果は全画面で重ねる（2026-12-12） */
+  .sheet { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column; }
+  .sheet[hidden] { display: none; }
+  .sheethead { display: flex; align-items: center; gap: 8px; padding: max(12px, env(safe-area-inset-top)) 16px 10px; border-bottom: 1px solid var(--line); background: var(--card); }
+  .sheethead b { flex: 1; font-size: 18px; }
+  .sheethead button { border: 1px solid var(--line); background: var(--soft); color: var(--accent); border-radius: 10px; padding: 8px 16px; font-size: 16px; font-weight: 600; }
+  .sheetbody { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); }
+  .again[hidden] { display: none; }
+  .top h1 { font-size: 19px; margin: 4px 0 8px; }
+  .top .card { padding: 10px 14px; }
+  .top .wd { display: none; }
+  .top label.head { margin-bottom: 4px; }
+  .again { display: block; text-align: center; margin-top: 8px; font-size: 14px; color: var(--accent); }
   .res table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 8px 0; }
   .res th, .res td { border-bottom: 1px solid var(--line); padding: 4px 4px; text-align: left; white-space: nowrap; }
   .res ul { padding-left: 20px; margin: 6px 0; }
@@ -69,6 +86,7 @@
 </style>
 </head>
 <body>
+<div class="top">
 <h1>競馬予想</h1>
 <div class="card err" id="tokWarn" hidden></div>
 
@@ -88,6 +106,7 @@
   <div class="msg" id="nodata" hidden></div>
   <div class="chips" id="chips"></div>
 </div>
+</div>
 
 <div class="card" id="raceCard" hidden>
   <div class="tools">
@@ -97,9 +116,9 @@
   <ul class="races" id="races"></ul>
 </div>
 
-<div class="card" id="resCard" hidden>
-  <label class="head">予想結果</label>
-  <div class="res" id="res"></div>
+<div class="sheet" id="sheet" hidden>
+  <div class="sheethead"><b id="sheetTitle">予想結果</b><button type="button" id="sheetClose">閉じる</button></div>
+  <div class="sheetbody"><div class="res" id="res"></div></div>
 </div>
 
 <div class="card" id="tokCard">
@@ -118,6 +137,7 @@
 <div class="bar">
   <div class="preview" id="preview"></div>
   <button class="go" id="go" disabled>予想する</button>
+  <a class="again" id="again" href="#" hidden>前の結果を見る</a>
   <a class="sub" id="claudeLink" href="#">Claudeで予想する（前のやり方）</a>
 </div>
 
@@ -237,7 +257,7 @@ function prompt() {
 function update() {
   const rs = picked(); const all = document.querySelectorAll('#races input');
   $('go').disabled = !rs.length || busy;
-  $('preview').textContent = rs.length ? '送る文：' + prompt() : 'レースを選んでください';
+  $('preview').textContent = rs.length ? '' : 'レースを選んでください';
   $('toggleAll').textContent = rs.length === all.length && all.length ? '全部外す' : '全部選ぶ';
 }
 
@@ -309,16 +329,18 @@ function md(text) {
 }
 
 let busy = false;
+$('sheetClose').onclick = () => { $('sheet').hidden = true; };
+$('again').onclick = (e) => { e.preventDefault(); $('sheet').hidden = false; };
 $('go').onclick = async () => {
   const rs = picked(); if (!rs.length || busy) return;
   if (!tok()) { $('tokBox').open = true; $('tokBox').scrollIntoView({ block: 'center' }); return; }
   busy = true; $('go').disabled = true;
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const label = `${$('place').value} ${rs.map((r) => r + 'R').join('・')}`;
-  $('resCard').hidden = false;
+  $('sheetTitle').textContent = label + ' の予想';
+  $('sheet').hidden = false; $('again').hidden = false;
   const say = (h) => { $('res').innerHTML = h; };
   say(`<p class="wait">${esc(label)} を予想しています…（30秒〜1分ほど）</p>`);
-  $('resCard').scrollIntoView({ block: 'start' });
   try {
     const r = await gh('/actions/workflows/yosou.yml/dispatches', {
       method: 'POST',
