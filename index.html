@@ -70,6 +70,7 @@
 </head>
 <body>
 <h1>競馬予想</h1>
+<div class="card err" id="tokWarn" hidden></div>
 
 <div class="card">
   <label class="head" for="date">日付</label>
@@ -256,15 +257,26 @@ $('claudeLink').onclick = (e) => {
 // ===== 裏で予想（GitHubで予想スクリプトを動かし、結果をここに出す。2026-12-12） =====
 const REPO = 'ryo890/keiba-yosou';
 const tok = () => localStorage.getItem('ghToken') || '';
+// 合言葉は1年で切れるので、保存から350日たったら上に知らせる（保存日が無い分は 2026-12-12 保存とみなす）
 function showTok() {
-  $('tokMsg').textContent = tok() ? '保存済みです。' : 'まだ保存されていません。';
+  if (tok() && !localStorage.getItem('ghTokenSaved')) localStorage.setItem('ghTokenSaved', '2026-12-12');
+  const saved = localStorage.getItem('ghTokenSaved');
+  $('tokMsg').textContent = tok() ? `保存済みです（${saved} 保存）。` : 'まだ保存されていません。';
   if (!tok()) $('tokBox').open = true;
+  const days = tok() && saved ? Math.floor((Date.now() - new Date(saved + 'T00:00:00+09:00')) / 86400000) : 0;
+  $('tokWarn').hidden = days < 350;
+  if (days >= 350) {
+    const left = 365 - days;
+    $('tokWarn').textContent = left > 0
+      ? `合言葉（トークン）の期限が近いです（あと約${left}日）。作り直して、下の設定から保存し直してください。`
+      : '合言葉（トークン）の期限が切れたかもしれません。作り直して、下の設定から保存し直してください。';
+  }
 }
 $('tokSave').onclick = () => {
   const v = $('tok').value.trim(); if (!v) return;
-  localStorage.setItem('ghToken', v); $('tok').value = ''; showTok();
+  localStorage.setItem('ghToken', v); localStorage.setItem('ghTokenSaved', new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10)); $('tok').value = ''; showTok();
 };
-$('tokDel').onclick = () => { localStorage.removeItem('ghToken'); showTok(); };
+$('tokDel').onclick = () => { localStorage.removeItem('ghToken'); localStorage.removeItem('ghTokenSaved'); showTok(); };
 showTok();
 
 function gh(path, opt = {}) {
