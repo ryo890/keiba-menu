@@ -340,7 +340,7 @@ $('go').onclick = async () => {
   $('sheetTitle').textContent = label + ' の予想';
   $('sheet').hidden = false; $('again').hidden = false;
   const say = (h) => { $('res').innerHTML = h; };
-  say(`<p class="wait">${esc(label)} を予想しています…（1〜2分ほど）</p>`);
+  say(`<p class="wait">${esc(label)} を予想しています…（2分ほど）</p>`);
   try {
     const r = await gh('/actions/workflows/yosou.yml/dispatches', {
       method: 'POST',
