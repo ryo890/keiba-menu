@@ -53,7 +53,8 @@
   }
   .go { width: 100%; height: 54px; border: none; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-size: 18px; font-weight: 700; }
   .go:disabled { background: #b9c4be; }
-  .preview { font-size: 13px; color: var(--sub); margin-bottom: 8px; min-height: 1.5em; }
+  .preview { font-size: 13px; color: var(--sub); margin-bottom: 8px; }
+  .preview:empty { display: none; }
   .foot { font-size: 12px; color: var(--sub); margin-top: 8px; }
   .res { font-size: 15px; overflow-x: auto; }
   /* 日付と競馬場は上に固定（2026-12-12） */
@@ -66,6 +67,11 @@
   .sheethead b { flex: 1; font-size: 18px; }
   .sheethead button { border: 1px solid var(--line); background: var(--soft); color: var(--accent); border-radius: 10px; padding: 8px 16px; font-size: 16px; font-weight: 600; }
   .sheetbody { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); }
+  .again[hidden] { display: none; }
+  .top h1 { font-size: 19px; margin: 4px 0 8px; }
+  .top .card { padding: 10px 14px; }
+  .top .wd { display: none; }
+  .top label.head { margin-bottom: 4px; }
   .again { display: block; text-align: center; margin-top: 8px; font-size: 14px; color: var(--accent); }
   .res table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 8px 0; }
   .res th, .res td { border-bottom: 1px solid var(--line); padding: 4px 4px; text-align: left; white-space: nowrap; }
@@ -251,7 +257,7 @@ function prompt() {
 function update() {
   const rs = picked(); const all = document.querySelectorAll('#races input');
   $('go').disabled = !rs.length || busy;
-  $('preview').textContent = rs.length ? '送る文：' + prompt() : 'レースを選んでください';
+  $('preview').textContent = rs.length ? '' : 'レースを選んでください';
   $('toggleAll').textContent = rs.length === all.length && all.length ? '全部外す' : '全部選ぶ';
 }
 
