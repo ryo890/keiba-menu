@@ -79,6 +79,15 @@
   .res p { margin: 6px 0; }
   .res hr { border: none; border-top: 2px solid var(--line); margin: 16px 0; }
   .wait { color: var(--accent); font-weight: 600; }
+  /* 待っている間：馬が走って、ゴールまでの残り時間を出す（2026-12-12 RyOさんの希望） */
+  .run { margin: 18px 0 6px; }
+  .track { position: relative; height: 52px; border-bottom: 3px dashed #7bb36b; margin: 0 26px 0 4px; }
+  .goal { position: absolute; right: -26px; bottom: 2px; font-size: 24px; }
+  .horse { position: absolute; bottom: 0; left: 0; font-size: 40px; line-height: 1; transform: translateX(-50%); transition: left 1s linear; }
+  .horse span { display: inline-block; animation: gallop .32s ease-in-out infinite alternate; }
+  .horse span i { display: inline-block; font-style: normal; transform: scaleX(-1); }
+  @keyframes gallop { from { transform: translateY(0) rotate(-4deg); } to { transform: translateY(-7px) rotate(4deg); } }
+  .left { text-align: center; font-size: 17px; font-weight: 700; color: var(--accent); margin-top: 10px; }
   .err { color: #a33; }
   .sub { display: block; text-align: center; margin-top: 8px; font-size: 14px; color: var(--accent); }
   #tok { width: 100%; height: 40px; font-size: 15px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); }
@@ -328,6 +337,7 @@ function md(text) {
   close(); return out.join('');
 }
 
+const fmt = (s) => { s = Math.max(0, Math.ceil(s / 10) * 10); const m = Math.floor(s / 60), r = s % 60; return (m ? m + '分' : '') + (r ? r + '秒' : m ? '' : '0秒'); };
 let busy = false;
 $('sheetClose').onclick = () => { $('sheet').hidden = true; };
 $('again').onclick = (e) => { e.preventDefault(); $('sheet').hidden = false; };
@@ -340,7 +350,17 @@ $('go').onclick = async () => {
   $('sheetTitle').textContent = label + ' の予想';
   $('sheet').hidden = false; $('again').hidden = false;
   const say = (h) => { $('res').innerHTML = h; };
-  say(`<p class="wait">${esc(label)} を予想しています…（2分ほど）</p>`);
+  // 残り時間の目安：これまでの実績（1レース約80〜170秒、2レース目からは1つ約80秒ずつ増える）
+  const est = 150 + 80 * (rs.length - 1);
+  say(`<p class="wait">${esc(label)} を予想しています…</p><div class="run"><div class="track"><div class="horse" id="horse"><span><i>🏇</i></span></div><div class="goal">🏁</div></div></div><p class="left" id="left">残り 約${fmt(est)}</p>`);
+  const t0 = Date.now();
+  const tick = () => {
+    const sec = (Date.now() - t0) / 1000, h = $('horse'), l = $('left');
+    if (!h || !l) return;
+    h.style.left = Math.min(96, (sec / est) * 96) + '%';
+    l.textContent = sec < est ? '残り 約' + fmt(est - sec) : 'もうすぐです…（いつもより少しかかっています）';
+  };
+  const timer = setInterval(tick, 1000); tick();
   try {
     const r = await gh('/actions/workflows/yosou.yml/dispatches', {
       method: 'POST',
@@ -348,18 +368,17 @@ $('go').onclick = async () => {
     });
     if (r.status === 401 || r.status === 403) throw new Error('合言葉（トークン）が使えませんでした。設定を確かめてください。');
     if (!r.ok) throw new Error('予想を始められませんでした（' + r.status + '）');
-    const t0 = Date.now();
     for (;;) {
       await new Promise((ok) => setTimeout(ok, 5000));
       const f = await gh('/contents/r/' + id + '.md?ref=results', { accept: 'application/vnd.github.raw' });
       if (f.ok) { say(md(await f.text())); break; }
       const sec = Math.round((Date.now() - t0) / 1000);
-      if (sec > 300) throw new Error('5分たっても結果が来ませんでした。このレースは見送りか、Claudeで予想してください。');
-      say(`<p class="wait">${esc(label)} を予想しています…（${sec}秒）</p>`);
+      if (sec > est + 180) throw new Error(`${Math.round((est + 180) / 60)}分たっても結果が来ませんでした。このレースは見送りか、Claudeで予想してください。`);
     }
   } catch (e) {
     say(`<p class="err">${esc(e.message)}</p>`);
   }
+  clearInterval(timer);
   busy = false; update();
 };
 
