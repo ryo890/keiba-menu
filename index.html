@@ -53,6 +53,11 @@
   }
   .go { width: 100%; height: 54px; border: none; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-size: 18px; font-weight: 700; }
   .go:disabled { background: #b9c4be; }
+  /* 2026-12-24：「予想する」と「HRA」を横に並べる。前の版 Backup/keiba-menu_index_20261224_HRA追加前.html */
+  .gorow { display: flex; gap: 10px; }
+  .gorow .go { flex: 1; }
+  .go.hra { flex: 0 0 38%; background: #fff; color: var(--accent); border: 2px solid var(--accent); }
+  .go.hra:disabled { background: #fff; color: #b9c4be; border-color: #b9c4be; }
   .preview { font-size: 13px; color: var(--sub); margin-bottom: 8px; }
   .preview:empty { display: none; }
   .foot { font-size: 12px; color: var(--sub); margin-top: 8px; }
@@ -152,7 +157,7 @@
 
 <div class="bar">
   <div class="preview" id="preview"></div>
-  <button class="go" id="go" disabled>予想する</button>
+  <div class="gorow"><button class="go" id="go" disabled>予想する</button><button class="go hra" id="goHra" disabled>HRA</button></div>
   <a class="again" id="again" href="#" hidden>前の結果を見る</a>
   <a class="sub" id="claudeLink" href="#">Claudeで予想する（前のやり方）</a>
 </div>
@@ -274,7 +279,7 @@ function prompt() {
 }
 function update() {
   const rs = picked(); const all = document.querySelectorAll('#races input');
-  $('go').disabled = !rs.length || busy;
+  $('go').disabled = !rs.length || busy; $('goHra').disabled = !rs.length || busy;
   $('preview').textContent = rs.length ? '' : 'レースを選んでください';
   $('toggleAll').textContent = rs.length === all.length && all.length ? '全部外す' : '全部選ぶ';
 }
@@ -406,18 +411,21 @@ $('sheetShare').onclick = async () => {
   }
 };
 $('again').onclick = (e) => { e.preventDefault(); $('sheet').hidden = false; };
-$('go').onclick = async () => {
+// kind：'kka'＝予想する、'hra'＝HRA（2026-12-24 RyOさんの依頼。裏の仕組みは同じで、kind だけ渡す）
+const run = async (kind) => {
   const rs = picked(); if (!rs.length || busy) return;
   if (!tok()) { $('tokBox').open = true; $('tokBox').scrollIntoView({ block: 'center' }); return; }
-  busy = true; $('go').disabled = true;
+  busy = true; $('go').disabled = true; $('goHra').disabled = true;
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const what = kind === 'hra' ? 'HRA' : '予想';
   const label = `${$('place').value} ${rs.map((r) => r + 'R').join('・')}`;
-  $('sheetTitle').textContent = label + ' の予想';
+  $('sheetTitle').textContent = label + ' の' + what;
   $('sheet').hidden = false; $('again').hidden = false; $('sheetShare').hidden = true; lastMd = '';
   const say =(h) => { $('res').innerHTML = h; };
   // 残り時間の目安：これまでの実績（1レース約80〜170秒、2レース目からは1つ約80秒ずつ増える）
-  const est = 150 + 80 * (rs.length - 1);
-  say(`<p class="wait">${esc(label)} を予想しています…</p><div class="run"><div class="track"><div class="horse" id="horse"><span><i>🏇</i></span></div><div class="goal">🏁</div></div></div><p class="left" id="left">残り 約${fmt(est)}</p>`);
+  // HRAは1レース約1分半（その日の2回目から約45秒）、2レース目からは1つ約30秒ずつ
+  const est = kind === 'hra' ? 90 + 30 * (rs.length - 1) : 150 + 80 * (rs.length - 1);
+  say(`<p class="wait">${esc(label)} を${kind === 'hra' ? 'HRAで調べて' : '予想して'}います…</p><div class="run"><div class="track"><div class="horse" id="horse"><span><i>🏇</i></span></div><div class="goal">🏁</div></div></div><p class="left" id="left">残り 約${fmt(est)}</p>`);
   const t0 = Date.now();
   const tick = () => {
     const sec = (Date.now() - t0) / 1000, h = $('horse'), l = $('left');
@@ -429,17 +437,17 @@ $('go').onclick = async () => {
   try {
     const r = await gh('/actions/workflows/yosou.yml/dispatches', {
       method: 'POST',
-      body: JSON.stringify({ ref: 'main', inputs: { date: $('date').value.replace(/-/g, ''), place: $('place').value, races: rs.join(','), id, push: await pushSub().catch(() => '') } }),
+      body: JSON.stringify({ ref: 'main', inputs: { date: $('date').value.replace(/-/g, ''), place: $('place').value, races: rs.join(','), id, push: await pushSub().catch(() => ''), kind } }),
     });
     if (r.status === 401 || r.status === 403) throw new Error('合言葉（トークン）が使えませんでした。設定を確かめてください。');
-    if (!r.ok) throw new Error('予想を始められませんでした（' + r.status + '）');
-    localStorage.setItem('lastJob', JSON.stringify({ id, label }));
+    if (!r.ok) throw new Error(what + 'を始められませんでした（' + r.status + '）');
+    localStorage.setItem('lastJob', JSON.stringify({ id, label, what }));
     for (;;) {
       await new Promise((ok) => setTimeout(ok, 5000));
       const f = await gh('/contents/r/' + id + '.md?ref=results', { accept: 'application/vnd.github.raw' });
       if (f.ok) { showRes(await f.text()); break; }
       const sec = Math.round((Date.now() - t0) / 1000);
-      if (sec > est + 180) throw new Error(`${Math.round((est + 180) / 60)}分たっても結果が来ませんでした。このレースは見送りか、Claudeで予想してください。`);
+      if (sec > est + 180) throw new Error(`${Math.round((est + 180) / 60)}分たっても結果が来ませんでした。${kind === 'hra' ? 'もう一度押してください。' : 'このレースは見送りか、Claudeで予想してください。'}`);
     }
   } catch (e) {
     say(`<p class="err">${esc(e.message)}</p>`);
@@ -447,12 +455,14 @@ $('go').onclick = async () => {
   clearInterval(timer);
   busy = false; update();
 };
+$('go').onclick = () => run('kka');
+$('goHra').onclick = () => run('hra');
 
 // 通知から開いたとき（?r=ID）は、その結果を出す
 const openId = new URLSearchParams(location.search).get('r');
 if (openId && /^[0-9a-z]+$/.test(openId) && tok()) {
   const job = JSON.parse(localStorage.getItem('lastJob') || '{}');
-  $('sheetTitle').textContent = (job.id === openId ? job.label + ' の' : '') + '予想'; $('sheet').hidden = false; $('again').hidden = false;
+  $('sheetTitle').textContent = (job.id === openId ? job.label + ' の' : '') + (job.id === openId && job.what ? job.what : '予想'); $('sheet').hidden = false; $('again').hidden = false;
   $('res').innerHTML = '<p class="wait">結果を読んでいます…</p>';
   gh('/contents/r/' + openId + '.md?ref=results', { accept: 'application/vnd.github.raw' })
     .then((f) => (f.ok ? f.text().then((x) => { if (!busy) showRes(x); }) : Promise.reject()))
