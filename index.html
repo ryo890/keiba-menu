@@ -92,7 +92,7 @@
   .res th.pk { text-align: center; font-size: 12px; padding: 4px 2px; }
   .pk span { display: inline-block; width: 30px; height: 30px; line-height: 26px; border-radius: 50%; border: 2px solid #d5dcd8; color: transparent; font-weight: 700; font-size: 14px; }
   .pk span.me { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .pk span.auto { background: var(--soft); border: 2px dashed var(--accent); color: var(--accent); font-size: 11px; }
+  .pk span.auto { background: var(--soft); border: 2px dashed var(--accent); color: var(--accent); }
   .buynote { font-size: 12px; color: var(--sub); margin: 2px 0 6px; }
   .res hr { border: none; border-top: 2px solid var(--line); margin: 16px 0; }
   .wait { color: var(--accent); font-weight: 600; }
@@ -409,7 +409,7 @@ let lastMd = '';
 const showRes = (x) => { lastMd = x; $('res').innerHTML = md(x); $('sheetShare').hidden = false; buySetup(); };
 
 // ===== 三連複の買い目を選ぶ（HRAの結果だけ。2026-12-24 RyOさんの希望） =====
-// 1頭目に選んだ馬は2頭目・3頭目にも、2頭目に選んだ馬は3頭目にも自動で入る（点線の丸「自動」）。上の帯に点数を固定で出す
+// 1頭目に選んだ馬は2頭目・3頭目にも、2頭目に選んだ馬は3頭目にも自動で入る（点線の丸に、選んだ頭目の数字）。上の帯に点数を固定で出す
 let buys = [], buyCur = null;
 function buyTriples(b) {
   const e1 = [...b.s[0]], e2 = [...new Set([...b.s[0], ...b.s[1]])], e3 = [...new Set([...e2, ...b.s[2]])];
@@ -438,7 +438,7 @@ function buyPaint(b) {
   b.cells.forEach(({ ban, tds }) => tds.forEach((td, k) => {
     const sp = td.firstChild, me = b.s[k].has(ban), auto = !me && t.e[k].includes(ban);
     sp.className = me ? 'me' : auto ? 'auto' : '';
-    sp.textContent = me ? String(k + 1) : auto ? '自動' : '';
+    sp.textContent = me ? String(k + 1) : auto ? String([0, 1].find((j) => b.s[j].has(ban)) + 1) : ''; // 自動で入った馬は、選んだ頭目の数字を点線の丸で（12/24 RyOさんの希望）
   }));
   buyCur = b; buyBar();
 }
@@ -456,7 +456,7 @@ function buySetup() {
     btn.type = 'button'; btn.className = 'buybtn'; btn.textContent = '三連複の買い目を選ぶ';
     const note = document.createElement('p');
     note.className = 'buynote'; note.hidden = true;
-    note.textContent = '丸を押して選びます（もう一度押すと外れます）。1頭目の馬は2頭目・3頭目に、2頭目の馬は3頭目に自動で入ります（点線の丸）。';
+    note.textContent = '丸を押して選びます（もう一度押すと外れます）。1頭目の馬は2頭目・3頭目に、2頭目の馬は3頭目に自動で入ります（点線の丸。数字は選んだ頭目）。';
     el.before(btn, note);
     btn.onclick = () => {
       b.on = !b.on; btn.classList.toggle('on', b.on); btn.textContent = b.on ? '買い目を選ぶのをやめる' : '三連複の買い目を選ぶ';
