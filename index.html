@@ -21,7 +21,7 @@
     margin: 0; background: var(--bg); color: var(--ink);
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
     font-size: 17px; line-height: 1.5;
-    padding: 0 16px calc(130px + env(safe-area-inset-bottom));
+    padding: 0 16px calc(192px + env(safe-area-inset-bottom));
   }
   h1 { font-size: 22px; margin: 4px 0 16px; letter-spacing: .02em; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; }
@@ -54,10 +54,8 @@
   .go { width: 100%; height: 54px; border: none; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-size: 18px; font-weight: 700; }
   .go:disabled { background: #b9c4be; }
   /* 2026-12-24：「予想する」と「HRA」を横に並べる。前の版 Backup/keiba-menu_index_20261224_HRA追加前.html */
-  .gorow { display: flex; gap: 10px; }
-  .gorow .go { flex: 1; }
-  .go.hra { flex: 0 0 38%; background: #fff; color: var(--accent); border: 2px solid var(--accent); }
-  .go.hra:disabled { background: #fff; color: #b9c4be; border-color: #b9c4be; }
+  /* 12/24 RyOさんの希望で上下に並べ、HRAを上・どちらも緑に */
+  .gorow { display: flex; flex-direction: column; gap: 8px; }
   .preview { font-size: 13px; color: var(--sub); margin-bottom: 8px; }
   .preview:empty { display: none; }
   .foot { font-size: 12px; color: var(--sub); margin-top: 8px; }
@@ -157,7 +155,7 @@
 
 <div class="bar">
   <div class="preview" id="preview"></div>
-  <div class="gorow"><button class="go" id="go" disabled>予想する</button><button class="go hra" id="goHra" disabled>HRA</button></div>
+  <div class="gorow"><button class="go" id="goHra" disabled>HRA</button><button class="go" id="go" disabled>予想する</button></div>
   <a class="again" id="again" href="#" hidden>前の結果を見る</a>
   <a class="sub" id="claudeLink" href="#">Claudeで予想する（前のやり方）</a>
 </div>
