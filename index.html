@@ -80,6 +80,20 @@
   .res th, .res td { border-bottom: 1px solid var(--line); padding: 4px 4px; text-align: left; white-space: nowrap; }
   .res ul { padding-left: 20px; margin: 6px 0; }
   .res p { margin: 6px 0; }
+  /* 2026-12-24 HRAの表で三連複の1〜3頭目を選ぶ（RyOさんの希望）。前の版 Backup/keiba-menu_index_20261224_買い目選択前.html */
+  .buybar { background: var(--soft); border-bottom: 1px solid var(--line); padding: 8px 16px; font-size: 14px; }
+  .buybar[hidden] { display: none; }
+  .buybar .pts { font-size: 20px; font-weight: 700; color: var(--accent); }
+  .buybar .rows { color: var(--ink); margin-top: 2px; }
+  .buybar button { float: right; border: 1px solid var(--accent); background: #fff; color: var(--accent); border-radius: 8px; padding: 4px 10px; font-size: 13px; }
+  .buybtn { display: block; width: 100%; margin: 10px 0 2px; height: 42px; border-radius: 10px; border: 2px solid var(--accent); background: #fff; color: var(--accent); font-size: 16px; font-weight: 700; }
+  .buybtn.on { background: var(--accent); color: #fff; }
+  .res td.pk { padding: 2px 2px; text-align: center; }
+  .res th.pk { text-align: center; font-size: 12px; padding: 4px 2px; }
+  .pk span { display: inline-block; width: 30px; height: 30px; line-height: 26px; border-radius: 50%; border: 2px solid #d5dcd8; color: transparent; font-weight: 700; font-size: 14px; }
+  .pk span.me { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .pk span.auto { background: var(--soft); border: 2px dashed var(--accent); color: var(--accent); font-size: 11px; }
+  .buynote { font-size: 12px; color: var(--sub); margin: 2px 0 6px; }
   .res hr { border: none; border-top: 2px solid var(--line); margin: 16px 0; }
   .wait { color: var(--accent); font-weight: 600; }
   /* 待っている間：馬が走って、ゴールまでの残り時間を出す（2026-12-12 RyOさんの希望） */
@@ -130,6 +144,7 @@
 
 <div class="sheet" id="sheet" hidden>
   <div class="sheethead"><b id="sheetTitle">予想結果</b><button type="button" id="sheetShare" hidden>共有</button><button type="button" id="sheetClose">閉じる</button></div>
+  <div class="buybar" id="buybar" hidden></div>
   <div class="sheetbody"><div class="res" id="res"></div></div>
 </div>
 
@@ -391,7 +406,81 @@ let busy = false;
 $('sheetClose').onclick = () => { $('sheet').hidden = true; };
 // 2026-12-16（RyOさんの希望）：結果を「共有」で iPhone の共有メニューに渡し、メールに貼れるようにする（** や表の | を消して読みやすく）
 let lastMd = '';
-const showRes = (x) => { lastMd = x; $('res').innerHTML = md(x); $('sheetShare').hidden = false; };
+const showRes = (x) => { lastMd = x; $('res').innerHTML = md(x); $('sheetShare').hidden = false; buySetup(); };
+
+// ===== 三連複の買い目を選ぶ（HRAの結果だけ。2026-12-24 RyOさんの希望） =====
+// 1頭目に選んだ馬は2頭目・3頭目にも、2頭目に選んだ馬は3頭目にも自動で入る（点線の丸「自動」）。上の帯に点数を固定で出す
+let buys = [], buyCur = null;
+function buyTriples(b) {
+  const e1 = [...b.s[0]], e2 = [...new Set([...b.s[0], ...b.s[1]])], e3 = [...new Set([...e2, ...b.s[2]])];
+  const seen = new Set();
+  e1.forEach((a) => e2.forEach((c) => e3.forEach((d) => {
+    if (a === c || a === d || c === d) return;
+    seen.add([a, c, d].sort((x, y) => x - y).join('-'));
+  })));
+  return { e: [e1, e2, e3], n: seen.size };
+}
+const nums = (a) => (a.length ? [...a].sort((x, y) => x - y).join('・') : '－');
+function buyText(b) {
+  const t = buyTriples(b);
+  return { t, rows: `1頭目 ${nums(t.e[0])} → 2頭目 ${nums(t.e[1])} → 3頭目 ${nums(t.e[2])}` };
+}
+function buyBar() {
+  const b = buyCur, bar = $('buybar');
+  if (!b || !b.on) { bar.hidden = true; return; }
+  const { t, rows } = buyText(b);
+  bar.hidden = false;
+  bar.innerHTML = `<button type="button" id="buyClear">選び直す</button><div>${esc(b.race)}　三連複 <span class="pts">${t.n}点</span>${t.n ? `（100円ずつで${(t.n * 100).toLocaleString()}円）` : ''}</div><div class="rows">${esc(rows)}</div>`;
+  $('buyClear').onclick = () => { b.s = [new Set(), new Set(), new Set()]; buyPaint(b); };
+}
+function buyPaint(b) {
+  const t = buyTriples(b);
+  b.cells.forEach(({ ban, tds }) => tds.forEach((td, k) => {
+    const sp = td.firstChild, me = b.s[k].has(ban), auto = !me && t.e[k].includes(ban);
+    sp.className = me ? 'me' : auto ? 'auto' : '';
+    sp.textContent = me ? String(k + 1) : auto ? '自動' : '';
+  }));
+  buyCur = b; buyBar();
+}
+function buySetup() {
+  buys = []; buyCur = null; buyBar();
+  if (!/^\*\*HRA /.test(lastMd)) return;
+  let race = '';
+  [...$('res').children].forEach((el) => {
+    if (el.tagName === 'P' && /^HRA /.test(el.textContent)) race = el.textContent.replace(/^HRA \S+ /, '').replace(/\s.*$/, '');
+    if (el.tagName !== 'TABLE') return;
+    const hs = [...el.rows[0].cells].map((c) => c.textContent.trim());
+    if (hs[0] !== '馬番' || !hs.includes('馬名')) return;
+    const b = { race, s: [new Set(), new Set(), new Set()], on: false, cells: [] };
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'buybtn'; btn.textContent = '三連複の買い目を選ぶ';
+    const note = document.createElement('p');
+    note.className = 'buynote'; note.hidden = true;
+    note.textContent = '丸を押して選びます（もう一度押すと外れます）。1頭目の馬は2頭目・3頭目に、2頭目の馬は3頭目に自動で入ります（点線の丸）。';
+    el.before(btn, note);
+    btn.onclick = () => {
+      b.on = !b.on; btn.classList.toggle('on', b.on); btn.textContent = b.on ? '買い目を選ぶのをやめる' : '三連複の買い目を選ぶ';
+      note.hidden = !b.on;
+      if (b.on && !b.cells.length) {
+        const th = el.rows[0];
+        ['1頭目', '2頭目', '3頭目'].reverse().forEach((x) => { const c = document.createElement('th'); c.className = 'pk'; c.textContent = x; th.prepend(c); });
+        [...el.rows].slice(1).forEach((tr) => {
+          const ban = Number(tr.cells[0].textContent.trim()); if (!ban) return;
+          const tds = [0, 1, 2].map((k) => {
+            const td = document.createElement('td'); td.className = 'pk'; td.appendChild(document.createElement('span'));
+            td.onclick = () => { if (b.s[k].has(ban)) b.s[k].delete(ban); else b.s[k].add(ban); buyPaint(b); };
+            return td;
+          });
+          tds.slice().reverse().forEach((td) => tr.prepend(td));
+          b.cells.push({ ban, tds });
+        });
+      }
+      el.querySelectorAll('.pk').forEach((c) => { c.hidden = !b.on; });
+      if (b.on) buyPaint(b); else { if (buyCur === b) buyCur = buys.find((x) => x.on) || null; buyBar(); }
+    };
+    buys.push(b);
+  });
+}
 const plain = (s) => s.split('\n')
   .filter((l) => !/^\s*\|?\s*:?-{3,}/.test(l))
   .map((l) => (/^\s*\|/.test(l) ? l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim() || '－').join('  ') : l))
@@ -399,7 +488,10 @@ const plain = (s) => s.split('\n')
   .join('\n').replace(/\n{3,}/g, '\n\n').trim();
 $('sheetShare').onclick = async () => {
   if (!lastMd) return;
-  const title = $('sheetTitle').textContent, text = plain(lastMd);
+  const title = $('sheetTitle').textContent;
+  // 選んだ買い目があれば最後に足す（2026-12-24）
+  const bt = buys.filter((b) => b.on && buyTriples(b).n).map((b) => { const { t, rows } = buyText(b); return `買い目（${b.race}）：三連複 ${rows}　${t.n}点`; });
+  const text = plain(lastMd) + (bt.length ? '\n\n' + bt.join('\n') : '');
   try {
     if (navigator.share) await navigator.share({ title, text });
     else { await navigator.clipboard.writeText(text); alert('結果をコピーしました。メールに貼り付けてください。'); }
