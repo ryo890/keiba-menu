@@ -379,7 +379,8 @@ function gh(path, opt = {}) {
   });
 }
 const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const inl = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+// 2026-12-24：HRAの下線（<u>馬名</u>。初ダート・初芝・初ブリンカー）も出す。前の版 Backup/keiba-menu_index_20261224_下線前.html
+const inl = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/&lt;u&gt;(.+?)&lt;\/u&gt;/g, '<u>$1</u>');
 // 予想スクリプトの出力（太字・表・箇条書き・区切り線）を画面用にする
 function md(text) {
   const out = []; let tbl = null; let ul = false;
@@ -484,7 +485,7 @@ function buySetup() {
 const plain = (s) => s.split('\n')
   .filter((l) => !/^\s*\|?\s*:?-{3,}/.test(l))
   .map((l) => (/^\s*\|/.test(l) ? l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim() || '－').join('  ') : l))
-  .map((l) => l.replace(/\*\*/g, '').replace(/^#+\s*/, ''))
+  .map((l) => l.replace(/\*\*/g, '').replace(/<\/?u>/g, '').replace(/^#+\s*/, ''))
   .join('\n').replace(/\n{3,}/g, '\n\n').trim();
 $('sheetShare').onclick = async () => {
   if (!lastMd) return;
