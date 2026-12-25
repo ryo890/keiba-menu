@@ -84,7 +84,9 @@
   .buybar { background: var(--soft); border-bottom: 1px solid var(--line); padding: 8px 16px; font-size: 14px; }
   .buybar[hidden] { display: none; }
   .buybar .pts { font-size: 20px; font-weight: 700; color: var(--accent); }
-  .buybar .rows { color: var(--ink); margin-top: 2px; }
+  .buybar .rows { color: var(--ink); margin-top: 2px; clear: both; }
+  .buybar .rows div { display: flex; gap: 10px; line-height: 1.5; }
+  .buybar .rows b { flex: 0 0 auto; font-weight: 600; color: var(--sub); }
   .buybar button { float: right; border: 1px solid var(--accent); background: #fff; color: var(--accent); border-radius: 8px; padding: 4px 10px; font-size: 13px; }
   .buybtn { display: block; width: 100%; margin: 10px 0 2px; height: 42px; border-radius: 10px; border: 2px solid var(--accent); background: #fff; color: var(--accent); font-size: 16px; font-weight: 700; }
   .buybtn.on { background: var(--accent); color: #fff; }
@@ -429,9 +431,11 @@ function buyText(b) {
 function buyBar() {
   const b = buyCur, bar = $('buybar');
   if (!b || !b.on) { bar.hidden = true; return; }
-  const { t, rows } = buyText(b);
+  const t = buyTriples(b);
+  // 1〜3頭目を3段に分けて出す（12/25 RyOさんの希望）。前の版 Backup/keiba-menu_index_20261225_買い目3段前.html
+  const rows = t.e.map((a, k) => `<div><b>${k + 1}頭目</b><span>${nums(a)}</span></div>`).join('');
   bar.hidden = false;
-  bar.innerHTML = `<button type="button" id="buyClear">選び直す</button><div>${esc(b.race)}　三連複 <span class="pts">${t.n}点</span>${t.n ? `（100円ずつで${(t.n * 100).toLocaleString()}円）` : ''}</div><div class="rows">${esc(rows)}</div>`;
+  bar.innerHTML = `<button type="button" id="buyClear">選び直す</button><div>${esc(b.race)}　三連複 <span class="pts">${t.n}点</span>${t.n ? `（100円ずつで${(t.n * 100).toLocaleString()}円）` : ''}</div><div class="rows">${rows}</div>`;
   $('buyClear').onclick = () => { b.s = [new Set(), new Set(), new Set()]; buyPaint(b); };
 }
 function buyPaint(b) {
