@@ -92,7 +92,6 @@
   .res th.pk { text-align: center; font-size: 12px; padding: 4px 2px; }
   .pk span { display: inline-block; width: 30px; height: 30px; line-height: 26px; border-radius: 50%; border: 2px solid #d5dcd8; color: transparent; font-weight: 700; font-size: 14px; }
   .pk span.me { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .pk span.auto { background: var(--soft); border: 2px dashed var(--accent); color: var(--accent); }
   .buynote { font-size: 12px; color: var(--sub); margin: 2px 0 6px; }
   .res hr { border: none; border-top: 2px solid var(--line); margin: 16px 0; }
   .wait { color: var(--accent); font-weight: 600; }
@@ -409,8 +408,9 @@ $('sheetClose').onclick = () => { $('sheet').hidden = true; };
 let lastMd = '';
 const showRes = (x) => { lastMd = x; $('res').innerHTML = md(x); $('sheetShare').hidden = false; buySetup(); };
 
-// ===== 三連複の買い目を選ぶ（HRAの結果だけ。2026-12-24 RyOさんの希望） =====
-// 1頭目に選んだ馬は2頭目・3頭目にも、2頭目に選んだ馬は3頭目にも自動で入る（点線の丸に、その列の頭目の数字）。上の帯に点数を固定で出す
+// ===== 三連複の買い目を選ぶ（HRAとKKAの結果。2026-12-24 RyOさんの希望、KKAは12/25から） =====
+// 1頭目に選んだ馬は2頭目・3頭目にも、2頭目に選んだ馬は3頭目にも自動で入る（選んだ丸と同じデザインで、その列の頭目の数字。12/25 RyOさんの希望）。上の帯に点数を固定で出す
+// 前の版 Backup/keiba-menu_index_20261225_KKAも選ぶ前.html
 let buys = [], buyCur = null;
 function buyTriples(b) {
   const e1 = [...b.s[0]], e2 = [...new Set([...b.s[0], ...b.s[1]])], e3 = [...new Set([...e2, ...b.s[2]])];
@@ -438,26 +438,27 @@ function buyPaint(b) {
   const t = buyTriples(b);
   b.cells.forEach(({ ban, tds }) => tds.forEach((td, k) => {
     const sp = td.firstChild, me = b.s[k].has(ban), auto = !me && t.e[k].includes(ban);
-    sp.className = me ? 'me' : auto ? 'auto' : '';
-    sp.textContent = me || auto ? String(k + 1) : ''; // 自動で入った馬も、その列の頭目の数字を点線の丸で（12/24 RyOさんの希望）
+    sp.className = me || auto ? 'me' : '';
+    sp.textContent = me || auto ? String(k + 1) : ''; // 自動で入った馬も、その列の頭目の数字を同じ丸で（12/25 RyOさんの希望）
   }));
   buyCur = b; buyBar();
 }
 function buySetup() {
   buys = []; buyCur = null; buyBar();
-  if (!/^\*\*HRA /.test(lastMd)) return;
   let race = '';
   [...$('res').children].forEach((el) => {
     if (el.tagName === 'P' && /^HRA /.test(el.textContent)) race = el.textContent.replace(/^HRA \S+ /, '').replace(/\s.*$/, '');
+    if (el.tagName === 'P' && /^\d+年\d+月\d+日 \S+R/.test(el.textContent)) race = el.textContent.split(' ')[1]; // KKA
     if (el.tagName !== 'TABLE') return;
     const hs = [...el.rows[0].cells].map((c) => c.textContent.trim());
-    if (hs[0] !== '馬番' || !hs.includes('馬名')) return;
+    const iB = hs.indexOf('馬番'), iM = hs.indexOf('印');
+    if (iB < 0 || iM < 0 || !hs.includes('馬名')) return; // 全頭の表だけ（堅い順の表には「印」が無い）
     const b = { race, s: [new Set(), new Set(), new Set()], on: false, cells: [] };
     const btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'buybtn'; btn.textContent = '三連複の買い目を選ぶ';
     const note = document.createElement('p');
     note.className = 'buynote'; note.hidden = true;
-    note.textContent = '丸を押して選びます（もう一度押すと外れます）。1頭目の馬は2頭目・3頭目に、2頭目の馬は3頭目に自動で入ります（点線の丸）。';
+    note.textContent = '丸を押して選びます（もう一度押すと外れます）。1頭目の馬は2頭目・3頭目に、2頭目の馬は3頭目に自動で入ります。自動で入った馬を外すときは、前の列で外します。';
     el.before(btn, note);
     btn.onclick = () => {
       b.on = !b.on; btn.classList.toggle('on', b.on); btn.textContent = b.on ? '買い目を選ぶのをやめる' : '三連複の買い目を選ぶ';
@@ -466,10 +467,16 @@ function buySetup() {
         const th = el.rows[0];
         ['1頭目', '2頭目', '3頭目'].reverse().forEach((x) => { const c = document.createElement('th'); c.className = 'pk'; c.textContent = x; th.prepend(c); });
         [...el.rows].slice(1).forEach((tr) => {
-          const ban = Number(tr.cells[0].textContent.trim()); if (!ban) return;
+          const ban = Number(tr.cells[iB].textContent.trim()); if (!ban) return;
+          if (/取消|除外/.test(tr.cells[iM].textContent)) { [0, 1, 2].forEach(() => { const td = document.createElement('td'); td.className = 'pk'; tr.prepend(td); }); return; } // 取消・除外は選べない
           const tds = [0, 1, 2].map((k) => {
             const td = document.createElement('td'); td.className = 'pk'; td.appendChild(document.createElement('span'));
-            td.onclick = () => { if (b.s[k].has(ban)) b.s[k].delete(ban); else b.s[k].add(ban); buyPaint(b); };
+            td.onclick = () => {
+              if (b.s[k].has(ban)) b.s[k].delete(ban);
+              else if (buyTriples(b).e[k].includes(ban)) return; // 前の列から自動で入っている馬
+              else b.s[k].add(ban);
+              buyPaint(b);
+            };
             return td;
           });
           tds.slice().reverse().forEach((td) => tr.prepend(td));
