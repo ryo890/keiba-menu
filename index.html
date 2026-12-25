@@ -426,7 +426,7 @@ function buyTriples(b) {
 const nums = (a) => (a.length ? [...a].sort((x, y) => x - y).join('・') : '－');
 function buyText(b) {
   const t = buyTriples(b);
-  return { t, rows: `1頭目 ${nums(t.e[0])} → 2頭目 ${nums(t.e[1])} → 3頭目 ${nums(t.e[2])}` };
+  return { t, rows: t.e.map((a, k) => `${k + 1}頭目　${nums(a)}`).join('\n') }; // 共有で送る文も3段（12/25 RyOさんの希望）。前の版 Backup/keiba-menu_index_20261225_共有3段前.html
 }
 function buyBar() {
   const b = buyCur, bar = $('buybar');
@@ -502,8 +502,8 @@ $('sheetShare').onclick = async () => {
   if (!lastMd) return;
   const title = $('sheetTitle').textContent;
   // 選んだ買い目があれば最後に足す（2026-12-24）
-  const bt = buys.filter((b) => b.on && buyTriples(b).n).map((b) => { const { t, rows } = buyText(b); return `買い目（${b.race}）：三連複 ${rows}　${t.n}点`; });
-  const text = plain(lastMd) + (bt.length ? '\n\n' + bt.join('\n') : '');
+  const bt = buys.filter((b) => b.on && buyTriples(b).n).map((b) => { const { t, rows } = buyText(b); return `買い目（${b.race}）：三連複 ${t.n}点\n${rows}`; });
+  const text = plain(lastMd) + (bt.length ? '\n\n' + bt.join('\n\n') : '');
   try {
     if (navigator.share) await navigator.share({ title, text });
     else { await navigator.clipboard.writeText(text); alert('結果をコピーしました。メールに貼り付けてください。'); }
