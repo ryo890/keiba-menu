@@ -523,6 +523,7 @@ const run = async (kind) => {
   const label = `${$('place').value} ${rs.map((r) => r + 'R').join('・')}`;
   $('sheetTitle').textContent = label + ' の' + what;
   $('sheet').hidden = false; $('again').hidden = false; $('sheetShare').hidden = true; lastMd = '';
+  buys = []; buyCur = null; buyBar(); // 前のレースの買い目を消す（2026-12-27）。前の版 Backup/keiba-menu_index_20261227_前の買い目を消す前.html
   const say =(h) => { $('res').innerHTML = h; };
   // 残り時間の目安：これまでの実績（1レース約80〜170秒、2レース目からは1つ約80秒ずつ増える）
   // HRAは1レース約1分半（その日の2回目から約45秒）、2レース目からは1つ約30秒ずつ
