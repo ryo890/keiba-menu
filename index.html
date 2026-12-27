@@ -71,6 +71,10 @@
   .sheethead button { border: 1px solid var(--line); background: var(--soft); color: var(--accent); border-radius: 10px; padding: 8px 16px; font-size: 16px; font-weight: 600; }
   .sheetbody { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); }
   .again[hidden] { display: none; }
+  /* 2026-12-27 前の結果をレースごとに選ぶ（RyOさんの希望）。前の版 Backup/keiba-menu_index_20261227_前の結果をレース毎に前.html */
+  .hist { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; max-height: 32vh; overflow-y: auto; }
+  .hist[hidden] { display: none; }
+  .hist button { border: 1px solid var(--accent); background: #fff; color: var(--accent); border-radius: 10px; padding: 9px 14px; font-size: 15px; font-weight: 600; }
   .top h1 { font-size: 19px; margin: 4px 0 8px; }
   .top .card { padding: 10px 14px; }
   .top .wd { display: none; }
@@ -173,6 +177,7 @@
   <div class="preview" id="preview"></div>
   <div class="gorow"><button class="go" id="goHra" disabled>HRA</button><button class="go" id="go" disabled>予想する</button></div>
   <a class="again" id="again" href="#" hidden>前の結果を見る</a>
+  <div class="hist" id="hist" hidden></div>
   <a class="sub" id="claudeLink" href="#">Claudeで予想する（前のやり方）</a>
 </div>
 
@@ -296,6 +301,7 @@ function update() {
   $('go').disabled = !rs.length || busy; $('goHra').disabled = !rs.length || busy;
   $('preview').textContent = rs.length ? '' : 'レースを選んでください';
   $('toggleAll').textContent = rs.length === all.length && all.length ? '全部外す' : '全部選ぶ';
+  renderHist();
 }
 
 $('toggleAll').onclick = () => {
@@ -408,7 +414,66 @@ let busy = false;
 $('sheetClose').onclick = () => { $('sheet').hidden = true; };
 // 2026-12-16（RyOさんの希望）：結果を「共有」で iPhone の共有メニューに渡し、メールに貼れるようにする（** や表の | を消して読みやすく）
 let lastMd = '';
-const showRes = (x) => { lastMd = x; $('res').innerHTML = md(x); $('sheetShare').hidden = false; buySetup(); };
+
+// ===== 前の結果をレースごとに選ぶ（2026-12-27 RyOさんの希望。当日分だけ） =====
+// このスマホに覚えるのは、今日より前に終わった開催日を除いた分（前の晩に予想した分は当日も出る）と、今日予想した分
+let curJob = null, viewId = '', running = null, histOpen = false;
+const loadJobs = () => {
+  let a = []; try { a = JSON.parse(localStorage.getItem('jobs') || '[]'); } catch (_) { /* こわれていたら空にする */ }
+  const t = nowJST().slice(0, 10);
+  return (Array.isArray(a) ? a : []).filter((j) => j.date >= t || j.made === t);
+};
+const saveJobs = (a) => {
+  try { localStorage.setItem('jobs', JSON.stringify(a)); }
+  catch (_) { try { localStorage.setItem('jobs', JSON.stringify(a.map((j) => ({ ...j, md: '' })))); } catch (e) { /* いっぱいのときは覚えない */ } }
+};
+const jobKey = (j) => [j.date, j.place, j.races.join(','), j.kind].join('|');
+// 同じレース・同じ種類は一番新しい結果だけ残す（待ちの間は前の結果も残す）
+const putJob = (job) => saveJobs([...loadJobs().filter((j) => j.id !== job.id && !(jobKey(j) === jobKey(job) && (job.done || !j.done))), job]);
+const jobTitle = (j) => `${j.place} ${j.races.map((r) => r + 'R').join('・')} の${j.kind === 'hra' ? 'HRA' : '予想'}`;
+function renderHist() {
+  const list = loadJobs().filter((j) => j.date === $('date').value && j.place === $('place').value)
+    .sort((a, b) => a.races[0] - b.races[0] || a.races.length - b.races.length || jobKey(a).localeCompare(jobKey(b)));
+  $('again').hidden = !list.length;
+  $('again').textContent = histOpen ? '前の結果を閉じる' : '前の結果を見る';
+  $('hist').hidden = !list.length || !histOpen;
+  $('hist').innerHTML = '';
+  list.forEach((j) => {
+    const b = document.createElement('button'); b.type = 'button';
+    b.textContent = `${j.races.map((r) => r + 'R').join('・')} ${j.kind === 'hra' ? 'HRA' : '予想'}${j.done ? '' : '（待ち）'}`;
+    b.onclick = () => openJob(j.id);
+    $('hist').appendChild(b);
+  });
+}
+function clearRes() { buys = []; buyCur = null; curJob = null; buyBar(); $('sheetShare').hidden = true; lastMd = ''; }
+async function openJob(id) {
+  const j = loadJobs().find((x) => x.id === id);
+  if (!j) { renderHist(); return; }
+  viewId = id; clearRes();
+  $('sheetTitle').textContent = jobTitle(j); $('sheet').hidden = false;
+  if (j.md) { showRes(j.md, j); return; }
+  if (running && running.id === id) { running.show(); return; }
+  await fetchJob(id, j);
+}
+async function fetchJob(id, j) {
+  $('res').innerHTML = '<p class="wait">結果を読んでいます…</p>';
+  try {
+    const f = await gh('/contents/r/' + id + '.md?ref=results', { accept: 'application/vnd.github.raw' });
+    if (!f.ok) throw new Error();
+    const x = await f.text();
+    if (j) { j = { ...(loadJobs().find((a) => a.id === id) || j), md: x, done: true }; putJob(j); renderHist(); }
+    if (viewId === id) showRes(x, j);
+  } catch (_) {
+    if (viewId === id) $('res').innerHTML = '<p class="err">結果を読めませんでした。まだ出ていないかもしれません。少し待ってから、もう一度開いてください。</p>';
+  }
+}
+// 選んだ買い目もレースごとに覚える
+function saveSel() {
+  if (!curJob) return;
+  const a = loadJobs(), j = a.find((x) => x.id === curJob.id); if (!j) return;
+  j.sel = buys.map((b) => ({ on: b.on, s: b.s.map((x) => [...x]) })); saveJobs(a);
+}
+const showRes = (x, job) => { curJob = job || null; lastMd = x; $('res').innerHTML = md(x); $('sheetShare').hidden = false; buySetup(); };
 
 // ===== 三連複の買い目を選ぶ（HRAとKKAの結果。2026-12-24 RyOさんの希望、KKAは12/25から） =====
 // 1頭目に選んだ馬は2頭目・3頭目にも、2頭目に選んだ馬は3頭目にも自動で入る（選んだ丸と同じデザインで、その列の頭目の数字。12/25 RyOさんの希望）。上の帯に点数を固定で出す
@@ -445,7 +510,7 @@ function buyPaint(b) {
     sp.className = me || auto ? 'me' : '';
     sp.textContent = me || auto ? String(k + 1) : ''; // 自動で入った馬も、その列の頭目の数字を同じ丸で（12/25 RyOさんの希望）
   }));
-  buyCur = b; buyBar();
+  buyCur = b; buyBar(); saveSel();
 }
 function buySetup() {
   buys = []; buyCur = null; buyBar();
@@ -488,10 +553,14 @@ function buySetup() {
         });
       }
       el.querySelectorAll('.pk').forEach((c) => { c.hidden = !b.on; });
-      if (b.on) buyPaint(b); else { if (buyCur === b) buyCur = buys.find((x) => x.on) || null; buyBar(); }
+      if (b.on) buyPaint(b); else { if (buyCur === b) buyCur = buys.find((x) => x.on) || null; buyBar(); saveSel(); }
     };
-    buys.push(b);
+    b.btn = btn; buys.push(b);
   });
+  // 前に選んだ買い目を元どおりに出す（2026-12-27）
+  const sel = (curJob && curJob.sel) || [];
+  buys.forEach((b, i) => { if (sel[i]) b.s = sel[i].s.map((x) => new Set(x)); });
+  buys.forEach((b, i) => { if (sel[i] && sel[i].on) b.btn.click(); });
 }
 const plain = (s) => s.split('\n')
   .filter((l) => !/^\s*\|?\s*:?-{3,}/.test(l))
@@ -512,7 +581,7 @@ $('sheetShare').onclick = async () => {
     try { await navigator.clipboard.writeText(text); alert('結果をコピーしました。メールに貼り付けてください。'); } catch (_) { alert('共有できませんでした。'); }
   }
 };
-$('again').onclick = (e) => { e.preventDefault(); $('sheet').hidden = false; };
+$('again').onclick = (e) => { e.preventDefault(); histOpen = !histOpen; renderHist(); };
 // kind：'kka'＝予想する、'hra'＝HRA（2026-12-24 RyOさんの依頼。裏の仕組みは同じで、kind だけ渡す）
 const run = async (kind) => {
   const rs = picked(); if (!rs.length || busy) return;
@@ -522,13 +591,15 @@ const run = async (kind) => {
   const what = kind === 'hra' ? 'HRA' : '予想';
   const label = `${$('place').value} ${rs.map((r) => r + 'R').join('・')}`;
   $('sheetTitle').textContent = label + ' の' + what;
-  $('sheet').hidden = false; $('again').hidden = false; $('sheetShare').hidden = true; lastMd = '';
-  buys = []; buyCur = null; buyBar(); // 前のレースの買い目を消す（2026-12-27）。前の版 Backup/keiba-menu_index_20261227_前の買い目を消す前.html
-  const say =(h) => { $('res').innerHTML = h; };
+  const job = { id, date: $('date').value, place: $('place').value, races: rs, kind, made: nowJST().slice(0, 10), done: false, md: '' };
+  viewId = id; $('sheet').hidden = false;
+  clearRes(); // 前のレースの買い目を消す（2026-12-27）。前の版 Backup/keiba-menu_index_20261227_前の買い目を消す前.html
+  const say = (h) => { if (viewId === id) $('res').innerHTML = h; }; // 待つ間に別の結果を開いていたら、そちらを消さない
   // 残り時間の目安：これまでの実績（1レース約80〜170秒、2レース目からは1つ約80秒ずつ増える）
   // HRAは1レース約1分半（その日の2回目から約45秒）、2レース目からは1つ約30秒ずつ
   const est = kind === 'hra' ? 90 + 30 * (rs.length - 1) : 150 + 80 * (rs.length - 1);
-  say(`<p class="wait">${esc(label)} を${kind === 'hra' ? 'HRAで調べて' : '予想して'}います…</p><div class="run"><div class="track"><div class="horse" id="horse"><span><i>🏇</i></span></div><div class="goal">🏁</div></div></div><p class="left" id="left">残り 約${fmt(est)}</p>`);
+  const wait = () => say(`<p class="wait">${esc(label)} を${kind === 'hra' ? 'HRAで調べて' : '予想して'}います…</p><div class="run"><div class="track"><div class="horse" id="horse"><span><i>🏇</i></span></div><div class="goal">🏁</div></div></div><p class="left" id="left">残り 約${fmt(est)}</p>`);
+  wait();
   const t0 = Date.now();
   const tick = () => {
     const sec = (Date.now() - t0) / 1000, h = $('horse'), l = $('left');
@@ -537,18 +608,19 @@ const run = async (kind) => {
     l.textContent = sec < est ? '残り 約' + fmt(est - sec) : 'もうすぐです…（いつもより少しかかっています）';
   };
   const timer = setInterval(tick, 1000); tick();
+  running = { id, show: () => { wait(); tick(); } };
   try {
     const r = await gh('/actions/workflows/yosou.yml/dispatches', {
       method: 'POST',
-      body: JSON.stringify({ ref: 'main', inputs: { date: $('date').value.replace(/-/g, ''), place: $('place').value, races: rs.join(','), id, push: await pushSub().catch(() => ''), kind } }),
+      body: JSON.stringify({ ref: 'main', inputs: { date: job.date.replace(/-/g, ''), place: job.place, races: rs.join(','), id, push: await pushSub().catch(() => ''), kind } }),
     });
     if (r.status === 401 || r.status === 403) throw new Error('合言葉（トークン）が使えませんでした。設定を確かめてください。');
     if (!r.ok) throw new Error(what + 'を始められませんでした（' + r.status + '）');
-    localStorage.setItem('lastJob', JSON.stringify({ id, label, what }));
+    putJob(job); renderHist();
     for (;;) {
       await new Promise((ok) => setTimeout(ok, 5000));
       const f = await gh('/contents/r/' + id + '.md?ref=results', { accept: 'application/vnd.github.raw' });
-      if (f.ok) { showRes(await f.text()); break; }
+      if (f.ok) { job.md = await f.text(); job.done = true; putJob(job); if (viewId === id) showRes(job.md, job); break; }
       const sec = Math.round((Date.now() - t0) / 1000);
       if (sec > est + 180) throw new Error(`${Math.round((est + 180) / 60)}分たっても結果が来ませんでした。${kind === 'hra' ? 'もう一度押してください。' : 'このレースは見送りか、Claudeで予想してください。'}`);
     }
@@ -556,7 +628,7 @@ const run = async (kind) => {
     say(`<p class="err">${esc(e.message)}</p>`);
   }
   clearInterval(timer);
-  busy = false; update();
+  running = null; busy = false; update();
 };
 $('go').onclick = () => run('kka');
 $('goHra').onclick = () => run('hra');
@@ -564,12 +636,8 @@ $('goHra').onclick = () => run('hra');
 // 通知から開いたとき（?r=ID）は、その結果を出す
 const openId = new URLSearchParams(location.search).get('r');
 if (openId && /^[0-9a-z]+$/.test(openId) && tok()) {
-  const job = JSON.parse(localStorage.getItem('lastJob') || '{}');
-  $('sheetTitle').textContent = (job.id === openId ? job.label + ' の' : '') + (job.id === openId && job.what ? job.what : '予想'); $('sheet').hidden = false; $('again').hidden = false;
-  $('res').innerHTML = '<p class="wait">結果を読んでいます…</p>';
-  gh('/contents/r/' + openId + '.md?ref=results', { accept: 'application/vnd.github.raw' })
-    .then((f) => (f.ok ? f.text().then((x) => { if (!busy) showRes(x); }) : Promise.reject()))
-    .catch(() => { if (!busy) $('res').innerHTML = '<p class="err">結果を読めませんでした。少し待って開き直してください。</p>'; });
+  if (loadJobs().some((j) => j.id === openId)) openJob(openId);
+  else { viewId = openId; $('sheetTitle').textContent = '予想'; $('sheet').hidden = false; fetchJob(openId, null); }
   history.replaceState(null, '', location.pathname);
 }
 
