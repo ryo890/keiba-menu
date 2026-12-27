@@ -75,6 +75,10 @@
   .hist { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; max-height: 32vh; overflow-y: auto; }
   .hist[hidden] { display: none; }
   .hist button { border: 1px solid var(--accent); background: #fff; color: var(--accent); border-radius: 10px; padding: 9px 14px; font-size: 15px; font-weight: 600; }
+  /* 2026-12-27 レースの各行に、前の結果がある分だけボタンを出す（RyOさんの希望）。前の版 Backup/keiba-menu_index_20261227_各行に前の予想前.html */
+  .prevs { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 2px 12px 38px; }
+  .prevs:empty { display: none; }
+  .prevs button { border: 1px solid var(--accent); background: #fff; color: var(--accent); border-radius: 10px; padding: 8px 14px; font-size: 15px; font-weight: 600; }
   .top h1 { font-size: 19px; margin: 4px 0 8px; }
   .top .card { padding: 10px 14px; }
   .top .wd { display: none; }
@@ -276,7 +280,7 @@ function renderRaces() {
   list.forEach((r) => {
     const li = document.createElement('li');
     li.innerHTML = `<label><input type="checkbox" value="${r.r}"><span class="rno">${r.r}R</span>` +
-      `<span class="rname"></span><span class="rmeta">${r.time || ''}${r.n ? '・' + r.n + '頭' : ''}</span></label>`;
+      `<span class="rname"></span><span class="rmeta">${r.time || ''}${r.n ? '・' + r.n + '頭' : ''}</span></label><div class="prevs" data-r="${r.r}"></div>`;
     li.querySelector('.rname').textContent = r.name;
     li.querySelector('input').addEventListener('change', update);
     $('races').appendChild(li);
@@ -440,20 +444,48 @@ function renderHist() {
   $('hist').innerHTML = '';
   list.forEach((j) => {
     const b = document.createElement('button'); b.type = 'button';
-    b.textContent = `${j.races.map((r) => r + 'R').join('・')} ${j.kind === 'hra' ? 'HRA' : '予想'}${j.done ? '' : '（待ち）'}`;
+    b.textContent = `${j.place} ${j.races.map((r) => r + 'R').join('・')} ${j.kind === 'hra' ? 'HRA' : '予想'}${j.done ? '' : '（待ち）'}`;
     b.onclick = () => openJob(j.id);
     $('hist').appendChild(b);
   });
+  renderPrevs(list);
+}
+// 各レースの行に、そのレースの一番新しい結果のボタンを出す（予想とHRAは別々。まとめて予想した分は、それぞれの行に出す）
+function renderPrevs(list) {
+  const at = (j) => j.id.slice(0, 8); // ID の頭8文字は予想した時刻
+  document.querySelectorAll('#races .prevs').forEach((box) => {
+    const r = Number(box.dataset.r); box.innerHTML = '';
+    ['kka', 'hra'].forEach((kind) => {
+      const mine = list.filter((j) => j.kind === kind && j.races.includes(r)).sort((a, b) => at(b).localeCompare(at(a)));
+      const done = mine.find((j) => j.done), wait = mine.find((j) => !j.done);
+      const name = kind === 'hra' ? 'HRA' : '予想';
+      const add = (j, text) => {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = text;
+        b.onclick = () => openJob(j.id, r);
+        box.appendChild(b);
+      };
+      if (done) add(done, '前の' + name);
+      if (wait && (!done || at(wait) > at(done))) add(wait, name + '（待ち）');
+    });
+  });
+}
+// まとめて予想した結果は、押したレースの所まで送る
+function toRace(j, r) {
+  if (!r || j.races.length < 2) { $('res').parentElement.scrollTop = 0; return; }
+  const re = new RegExp('^(HRA |\\d+年\\d+月\\d+日 ).*' + j.place + r + 'R');
+  const el = [...$('res').children].find((x) => x.tagName === 'P' && re.test(x.textContent));
+  if (el) el.scrollIntoView({ block: 'start' });
 }
 function clearRes() { buys = []; buyCur = null; curJob = null; buyBar(); $('sheetShare').hidden = true; lastMd = ''; }
-async function openJob(id) {
+async function openJob(id, r) {
   const j = loadJobs().find((x) => x.id === id);
   if (!j) { renderHist(); return; }
   viewId = id; clearRes();
   $('sheetTitle').textContent = jobTitle(j); $('sheet').hidden = false;
-  if (j.md) { showRes(j.md, j); return; }
+  if (j.md) { showRes(j.md, j); toRace(j, r); return; }
   if (running && running.id === id) { running.show(); return; }
   await fetchJob(id, j);
+  if (viewId === id && curJob) toRace(j, r);
 }
 async function fetchJob(id, j) {
   $('res').innerHTML = '<p class="wait">結果を読んでいます…</p>';
